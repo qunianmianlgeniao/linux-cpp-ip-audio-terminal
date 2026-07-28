@@ -68,3 +68,16 @@ set_tests_properties(
     udp_loopback_round_trip
     PROPERTIES TIMEOUT 20
 )
+
+add_test(
+    NAME receiver_protocol_robustness
+    COMMAND
+        "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/receiver_robustness_test.py"
+        "$<TARGET_FILE:audio_receiver>"
+)
+
+set_tests_properties(
+    receiver_protocol_robustness
+    PROPERTIES TIMEOUT 8
+)

@@ -3,6 +3,7 @@
 
 #include <arpa/inet.h>
 #include <sys/socket.h>
+#include <sys/time.h>
 #include <unistd.h>
 
 #include <array>
@@ -22,6 +23,7 @@ namespace
 
 // 10 ms/包时对应最长约 1 小时，防止异常序号导致内存失控。
 inline constexpr std::uint32_t kMaxPackets = 360000U;
+inline constexpr long kIdleTimeoutSeconds = 1L;
 
 bool parse_port(const char* text, std::uint16_t& port)
 {
@@ -87,6 +89,24 @@ int main(int argc, char* argv[])
         return 1;
     }
 
+    timeval receive_timeout{};
+    receive_timeout.tv_sec = kIdleTimeoutSeconds;
+    receive_timeout.tv_usec = 0;
+
+    if (::setsockopt(
+            socket_fd,
+            SOL_SOCKET,
+            SO_RCVTIMEO,
+            &receive_timeout,
+            sizeof(receive_timeout)) < 0)
+    {
+        std::cerr
+            << "setsockopt(SO_RCVTIMEO) failed: "
+            << std::strerror(errno) << '\n';
+        ::close(socket_fd);
+        return 1;
+    }
+
     std::cout << "Listening on UDP port " << port << '\n';
     std::cout << "Output file: " << argv[2] << '\n';
 
@@ -100,6 +120,7 @@ int main(int argc, char* argv[])
 
     std::optional<std::uint32_t> highest_sequence;
     std::optional<std::uint32_t> final_sequence;
+    bool idle_timeout = false;
 
     while (!final_sequence.has_value())
     {
@@ -118,6 +139,17 @@ int main(int argc, char* argv[])
         {
             if (errno == EINTR)
             {
+                continue;
+            }
+
+            if (errno == EAGAIN || errno == EWOULDBLOCK)
+            {
+                if (highest_sequence.has_value())
+                {
+                    idle_timeout = true;
+                    break;
+                }
+
                 continue;
             }
 
@@ -210,6 +242,11 @@ int main(int argc, char* argv[])
 
     ::close(socket_fd);
 
+    if (!final_sequence.has_value())
+    {
+        final_sequence = *highest_sequence;
+    }
+
     const std::uint64_t expected_packets =
         static_cast<std::uint64_t>(*final_sequence) + 1U;
 
@@ -286,5 +323,8 @@ int main(int argc, char* argv[])
     std::cout << "Output WAV: "
               << duration_seconds << " s\n";
 
-    return 0;
+    std::cout << "Termination: "
+              << (idle_timeout ? "IDLE_TIMEOUT" : "LAST_PACKET") << '\n';
+
+    return idle_timeout ? 3 : 0;
 }
