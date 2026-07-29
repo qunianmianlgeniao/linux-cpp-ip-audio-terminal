@@ -46,6 +46,26 @@ add_executable(audio_receiver
     src/audio_receiver.cpp
 )
 
+add_executable(realtime_audio_sender
+    src/realtime_audio_sender.cpp
+)
+
+target_link_libraries(
+    realtime_audio_sender
+    PRIVATE
+    ip_audio_alsa
+)
+
+add_executable(realtime_audio_receiver
+    src/realtime_audio_receiver.cpp
+)
+
+target_link_libraries(
+    realtime_audio_receiver
+    PRIVATE
+    ip_audio_alsa
+)
+
 add_executable(packet_header_test
     tests/packet_header_test.cpp
 )
@@ -63,6 +83,8 @@ target_link_libraries(
 set(PROJECT_TARGETS
     audio_sender
     audio_receiver
+    realtime_audio_sender
+    realtime_audio_receiver
     packet_header_test
     alsa_null_smoke_test
 )
@@ -126,5 +148,19 @@ add_test(
 
 set_tests_properties(
     receiver_protocol_robustness
+    PROPERTIES TIMEOUT 8
+)
+
+add_test(
+    NAME realtime_null_udp_loopback
+    COMMAND
+        "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/realtime_null_loopback_test.py"
+        "$<TARGET_FILE:realtime_audio_receiver>"
+        "$<TARGET_FILE:realtime_audio_sender>"
+)
+
+set_tests_properties(
+    realtime_null_udp_loopback
     PROPERTIES TIMEOUT 8
 )
