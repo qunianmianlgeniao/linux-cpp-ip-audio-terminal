@@ -12,6 +12,32 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 
+find_package(ALSA REQUIRED)
+
+add_library(ip_audio_alsa STATIC
+    src/alsa_pcm.cpp
+)
+
+target_include_directories(
+    ip_audio_alsa
+    PUBLIC
+    "${PROJECT_SOURCE_DIR}/include"
+)
+
+target_link_libraries(
+    ip_audio_alsa
+    PUBLIC
+    ALSA::ALSA
+)
+
+target_compile_options(
+    ip_audio_alsa
+    PRIVATE
+    -Wall
+    -Wextra
+    -Wpedantic
+)
+
 add_executable(audio_sender
     src/audio_sender.cpp
 )
@@ -24,10 +50,21 @@ add_executable(packet_header_test
     tests/packet_header_test.cpp
 )
 
+add_executable(alsa_null_smoke_test
+    tests/alsa_null_smoke_test.cpp
+)
+
+target_link_libraries(
+    alsa_null_smoke_test
+    PRIVATE
+    ip_audio_alsa
+)
+
 set(PROJECT_TARGETS
     audio_sender
     audio_receiver
     packet_header_test
+    alsa_null_smoke_test
 )
 
 foreach(target IN LISTS PROJECT_TARGETS)
@@ -51,6 +88,16 @@ enable_testing()
 add_test(
     NAME packet_header_round_trip
     COMMAND packet_header_test
+)
+
+add_test(
+    NAME alsa_null_pcm_smoke
+    COMMAND alsa_null_smoke_test
+)
+
+set_tests_properties(
+    alsa_null_pcm_smoke
+    PROPERTIES TIMEOUT 5
 )
 
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
